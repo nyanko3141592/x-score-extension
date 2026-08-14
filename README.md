@@ -1,8 +1,9 @@
 # X Score - Tweet Engagement Analyzer
 
-X（旧Twitter）のタイムライン上のツイートを、公開されている[Xのアルゴリズム](https://github.com/xai-org/x-algorithm)の重み付けに基づいて分析し、エンゲージメントスコアを視覚化するChrome拡張機能です。
+X（旧Twitter）のタイムライン上のツイートを、公開されている[Xのアルゴリズム](https://github.com/xai-org/x-algorithm)の重み付けに基づいて分析し、エンゲージメントスコアを視覚化するChrome・Firefox対応のブラウザー拡張機能です。
 
 ![X Score Badge](https://img.shields.io/badge/Chrome-Extension-blue)
+![Firefox Add-on](https://img.shields.io/badge/Firefox-Add--on-orange)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 ## 機能
@@ -65,7 +66,7 @@ Score = Σ (weight × P(action))
 
 ## インストール方法
 
-### 方法1: ソースからインストール（推奨）
+### Chromeにインストール
 
 1. このリポジトリをクローンまたはダウンロード
    ```bash
@@ -82,13 +83,88 @@ Score = Σ (weight × P(action))
 
 6. 拡張機能が追加されたら、x.comを開いてタイムラインを確認
 
-### 方法2: ZIPダウンロード
+ZIPで入手する場合は、このリポジトリの「Code」→「Download ZIP」からダウンロードして解凍し、上記の手順2〜6を実行してください。
 
-1. このリポジトリの「Code」→「Download ZIP」をクリック
+### Firefoxに一時インストール（開発・動作確認用）
 
-2. ZIPファイルを解凍
+1. このリポジトリをクローンまたはZIPでダウンロードして解凍
 
-3. 上記の手順2〜6を実行
+2. Firefoxで `about:debugging#/runtime/this-firefox` を開く
+
+3. 「**一時的なアドオンを読み込む**」をクリック
+
+4. このフォルダ内の `manifest.json` を選択
+
+5. [x.com](https://x.com)を開き、タイムラインを確認
+
+一時インストールしたアドオンはFirefoxを終了すると削除されます。恒久的に配布・インストールする場合は、Mozilla Add-ons（AMO）で署名したパッケージを使用してください。
+
+## Firefox実機テスト
+
+### 事前準備
+
+- Firefox 115以降を使用する
+- FirefoxでXへログインしておく
+- 既にXを開いている場合は、アドオン読み込み後にタブを再読み込みする
+
+### インストール確認
+
+1. Firefoxで `about:debugging#/runtime/this-firefox` を開く
+
+2. 「**一時的なアドオンを読み込む**」をクリックし、このフォルダの `manifest.json` を選択
+
+3. 「一時的な拡張機能」に「X Score - Tweet Engagement Analyzer」が表示され、エラーが出ていないことを確認
+
+4. `about:addons` を開き、この拡張機能が有効になっていることを確認
+
+### 基本動作
+
+1. [x.com/home](https://x.com/home)を開く、または開いているタブを再読み込み
+
+2. タイムライン上の投稿にスコアバッジが表示されることを確認
+
+3. 下へスクロールし、後から読み込まれた投稿にもバッジが表示されることを確認
+
+4. バッジをクリックし、詳細ポップアップに次の情報が表示されることを確認
+   - いいね、リプライ、リポスト、表示回数
+   - スコアと内訳
+   - 観測信号と推定信号
+   - 文字数、ハッシュタグ、メディア
+
+5. 「観測のみ」と「推定を含む」を切り替え、表示内容とスコアが更新されることを確認
+
+6. ポップアップを `Esc` キーと閉じるボタンの両方で閉じられることを確認
+
+7. 投稿詳細ページを開き、同様にバッジとポップアップが動作することを確認
+
+### 設定保持と表示確認
+
+1. 「推定を含む」を選択してポップアップを閉じる
+
+2. 別の投稿のポップアップを開き、選択したモードが保持されていることを確認
+
+3. ページを再読み込みし、選択したモードが保持されていることを確認
+
+4. ウィンドウ幅を狭くしても、ポップアップが画面外にはみ出さず操作できることを確認
+
+### エラー確認
+
+1. `about:debugging#/runtime/this-firefox` の拡張機能欄で「**調査**」をクリック
+
+2. Xのタイムラインをスクロールし、複数のバッジとポップアップを操作
+
+3. 開発ツールのコンソールに、この拡張機能が原因の例外が出ていないことを確認
+
+X側の通信エラーやサイト本体の警告は、拡張機能由来かどうかをメッセージと発生元で切り分けてください。
+
+### Chrome回帰確認
+
+同じソースをChromeの `chrome://extensions` から読み込み、タイムラインのバッジ表示、ポップアップ、モード切替が従来どおり動作することを確認します。
+
+### テスト終了後
+
+`about:debugging#/runtime/this-firefox` の「一時的な拡張機能」から「**削除**」をクリックします。一時インストールのため、Firefoxを終了した場合も自動的に削除されます。
+
 
 ## 使い方
 
@@ -119,7 +195,7 @@ Score = Σ (weight × P(action))
 
 ```
 x-score-extension/
-├── manifest.json    # Chrome拡張の設定ファイル
+├── manifest.json    # Chrome・Firefox共通の拡張機能設定
 ├── content.js       # メインロジック（スコア計算・UI）
 ├── styles.css       # スタイルシート
 ├── icons/
@@ -134,6 +210,7 @@ x-score-extension/
 
 - **Extension Version**: 1.2.0
 - **Manifest Version**: 3
+- **対応ブラウザー**: Chrome, Firefox 115以降
 - **対応サイト**: x.com, twitter.com
 - **権限**: 最小限（ホストアクセスのみ）
 - **ストレージ**: 使用なし（プライバシー重視）
