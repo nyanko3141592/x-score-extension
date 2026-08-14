@@ -11,16 +11,6 @@
     "message": "アルゴリズムスコア",
     "description": "Title of the score popup"
   },
-  "premiumVerified": {
-    "message": "Premium認証済み (x$BOOST$ boost)",
-    "description": "Badge shown for verified users",
-    "placeholders": {
-      "boost": {
-        "content": "$1",
-        "example": "2"
-      }
-    }
-  },
   "engagementMetrics": {
     "message": "エンゲージメント指標",
     "description": "Section title for engagement metrics"
@@ -53,36 +43,16 @@
     "message": "スコアの内訳（公式ウェイト）",
     "description": "Section title for score breakdown"
   },
-  "replyWithEngagement": {
-    "message": "リプライ→会話 (x75)",
-    "description": "Score breakdown item"
-  },
   "reply": {
-    "message": "リプライ (x13.5)",
-    "description": "Score breakdown item"
-  },
-  "profileClickEngagement": {
-    "message": "プロフィール (x12)",
-    "description": "Score breakdown item"
-  },
-  "conversationEngagement": {
-    "message": "会話参加 (x11)",
-    "description": "Score breakdown item"
-  },
-  "dwellTime": {
-    "message": "滞在時間 (x10)",
+    "message": "リプライ",
     "description": "Score breakdown item"
   },
   "repost": {
-    "message": "リポスト (x1)",
+    "message": "リポスト",
     "description": "Score breakdown item"
   },
   "favorite": {
-    "message": "いいね (x0.5)",
-    "description": "Score breakdown item"
-  },
-  "videoView": {
-    "message": "動画視聴 (x0.005)",
+    "message": "いいね",
     "description": "Score breakdown item"
   },
   "content": {
@@ -118,7 +88,52 @@
     "description": "No media"
   },
   "footer": {
-    "message": "Xアルゴリズムに基づく (xai-org/x-algorithm)",
+    "message": "GitHubで公式ウェイトを見る ↗",
     "description": "Footer text"
-  }
+  },
+  "score": { "message": "スコア" },
+  "estimatedScore": { "message": "ランキング推定スコア" },
+  "observedScore": { "message": "観測シグナルスコア" },
+  "displayMode": { "message": "スコア表示モード" },
+  "observedOnly": { "message": "観測のみ" },
+  "includeEstimates": { "message": "推定を含む" },
+  "weightsUpdated": {
+    "message": "公式ウェイト · $DATE$",
+    "placeholders": { "date": { "content": "$1", "example": "2026-08-13" } }
+  },
+  "close": { "message": "スコア詳細を閉じる" },
+  "scoreCaveat": { "message": "公開エンゲージメントからの推定です。実際のXは非公開のモデル予測を使い、閲覧者ごとに異なるスコアを計算します。" },
+  "observedScoreCaveat": { "message": "表示されているいいね・リプライ・リポストだけを使用し、非公開シグナルは補完しません。" },
+  "usingObservedViews": { "message": "表示されている閲覧数を確率計算の基準に使用" },
+  "usingFallbackViews": { "message": "閲覧数を取得できないため、1,000閲覧を基準に使用" },
+  "observedViewsRequired": { "message": "閲覧数を取得できないため、観測のみのスコアは計算しません" },
+  "largestFirst": { "message": "寄与度が大きい順" },
+  "estimatedSignalsNote": { "message": "いいね・リプライ・リポストは観測率、その他の確率は推定値として区別しています。" },
+  "observedSignalsNote": { "message": "表示されているいいね・リプライ・リポストのみを計算し、推定アクションは除外しています。" },
+  "observed": { "message": "観測" },
+  "estimated": { "message": "推定" },
+  "scoreVeryHigh": { "message": "非常に高い" },
+  "scoreHigh": { "message": "高い" },
+  "scoreMedium": { "message": "中程度" },
+  "scoreLow": { "message": "低い" },
+  "scoreUnavailable": { "message": "算出不可" },
+  "postClick": { "message": "投稿クリック" },
+  "photoExpand": { "message": "画像拡大" },
+  "videoOpen": { "message": "動画を開く" },
+  "videoQualityView": { "message": "高品質な動画視聴" },
+  "openLink": { "message": "リンクを開く" },
+  "share": { "message": "シェア" },
+  "shareViaDm": { "message": "DMでシェア" },
+  "shareViaCopyLink": { "message": "リンクをコピー" },
+  "quote": { "message": "引用" },
+  "followAuthor": { "message": "投稿者をフォロー" },
+  "negativeSignals": { "message": "公開された負のウェイト" },
+  "notInterested": { "message": "興味なし" },
+  "blockAuthor": { "message": "投稿者をブロック" },
+  "muteAuthor": { "message": "投稿者をミュート" },
+  "report": { "message": "通報" },
+  "notDwelled": { "message": "滞在しなかった" },
+  "noContributions": { "message": "測定できる寄与はまだありません" },
+  "noContributionsAction": { "message": "閲覧数または公開エンゲージメントが表示された投稿を開いてください。" },
+  "negativeSignalsNote": { "message": "公式ウェイトですが、閲覧者ごとの負の予測値は取得できないため推定スコアには含めていません。" }
 }

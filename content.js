@@ -5,31 +5,71 @@
 (function() {
   'use strict';
 
-  // Official X Algorithm weights (from open-source documentation)
-  // These weights are applied to P(action) - probability of user taking action
+  // Default weights published by X on 2026-08-13.
+  // Source: xai-org/x-algorithm/home-mixer/params/param.rs
+  // The scorer applies these values to Phoenix's predicted P(action).
   const WEIGHTS = {
-    // Positive signals
-    replyWithEngagement: 75.0,   // Reply that gets engagement from author
-    reply: 13.5,                  // Direct reply
-    profileClickEngagement: 12.0, // Profile click + like/reply
-    conversationEngagement: 11.0, // Click into conversation and engage
-    dwell: 10.0,                  // Stay in conversation 2+ minutes
-    repost: 1.0,                  // Retweet
-    favorite: 0.5,                // Like
-    videoView: 0.005,             // Watch 50%+ of video
-
-    // Negative signals (penalties)
-    notInterested: -74.0,         // "Not interested" / mute / block
-    report: -369.0                // Report tweet
+    favorite: 0.5,
+    reply: 5.0,
+    retweet: 1.0,
+    photoExpand: 0.05,
+    videoOpen: 0.05,
+    click: 0.4,
+    openLink: 0.2,
+    profileClick: 0.0,
+    videoQualityView: 0.05,
+    share: 2.0,
+    shareViaDm: 5.0,
+    shareViaCopyLink: 20.0,
+    dwell: 0.0,
+    quote: 5.0,
+    quotedClick: 0.05,
+    quotedVideoQualityView: 0.0,
+    followAuthor: 4.0,
+    postUnexplored: 0.02,
+    continuousDwellTime: 0.004,
+    continuousClickDwellTime: 0.0,
+    notInterested: -43.2,
+    blockAuthor: -31.2,
+    muteAuthor: -58.8,
+    report: -234.0,
+    notDwelled: -0.02
   };
 
-  // Premium boost multipliers
-  const PREMIUM_BOOST = {
-    inNetwork: 4.0,   // Blue verified in-network
-    outNetwork: 2.0   // Blue verified out-of-network
+  const WEIGHTS_RELEASE_DATE = '2026-08-13';
+  const DISPLAY_MODE_KEY = 'x-score-display-mode';
+  const DISPLAY_MODES = {
+    observed: 'observed',
+    estimated: 'estimated'
   };
 
   const processedTweets = new WeakSet();
+  let activeDisplayMode = null;
+
+  function getDisplayMode() {
+    if (activeDisplayMode) return activeDisplayMode;
+    try {
+      const savedMode = localStorage.getItem(DISPLAY_MODE_KEY);
+      if (Object.values(DISPLAY_MODES).includes(savedMode)) {
+        activeDisplayMode = savedMode;
+        return activeDisplayMode;
+      }
+    } catch (_) {
+      // Storage can be unavailable in restricted browsing contexts.
+    }
+    activeDisplayMode = DISPLAY_MODES.observed;
+    return activeDisplayMode;
+  }
+
+  function setDisplayMode(mode) {
+    if (!Object.values(DISPLAY_MODES).includes(mode)) return;
+    activeDisplayMode = mode;
+    try {
+      localStorage.setItem(DISPLAY_MODE_KEY, mode);
+    } catch (_) {
+      // The selected mode still applies to the current popup if storage fails.
+    }
+  }
 
   function extractNumberFromLabel(label) {
     if (!label) return 0;
@@ -201,7 +241,6 @@
       hasMedia: false,
       hasVideo: false,
       hasLink: false,
-      isVerified: false,
       isThread: false
     };
 
@@ -229,11 +268,6 @@
                     !!tweetElement.querySelector('[data-testid="videoComponent"]');
     data.hasLink = !!tweetElement.querySelector('[data-testid="card.wrapper"]');
 
-    // Check for verified badge
-    data.isVerified = !!tweetElement.querySelector('[data-testid="icon-verified"]') ||
-                      !!tweetElement.querySelector('svg[aria-label*="認証"]') ||
-                      !!tweetElement.querySelector('svg[aria-label*="Verified"]');
-
     return data;
   }
 
@@ -251,7 +285,13 @@
     };
   }
 
-  // Calculate algorithm score based on official weights
+  function clampProbability(value) {
+    return Math.max(0, Math.min(Number.isFinite(value) ? value : 0, 1));
+  }
+
+  // Estimate Phoenix action probabilities from public post data. X's per-viewer
+  // model outputs are private, so this is an explanatory estimate, not the
+  // score used by X for any particular viewer.
   function calculateScore(tweetData) {
     const textFeatures = analyzeText(tweetData.text);
 
@@ -261,95 +301,61 @@
       engagementRate = (tweetData.likes + tweetData.replies + tweetData.reposts) / tweetData.views;
     }
 
-    // Estimate probabilities from actual engagement (normalized by views or baseline)
-    const baseline = Math.max(tweetData.views, 1000); // Assume minimum 1000 impressions
+    const hasObservedViews = tweetData.views > 0;
+    const baseline = hasObservedViews ? tweetData.views : 1000;
+    const favorite = clampProbability(tweetData.likes / baseline);
+    const reply = clampProbability(tweetData.replies / baseline);
+    const retweet = clampProbability(tweetData.reposts / baseline);
+    const visibleEngagement = favorite + reply + retweet;
+    const estimatedClick = clampProbability(visibleEngagement * 2.2);
 
-    // P(action) estimates based on actual engagement
-    const probabilities = {
-      favorite: Math.min(tweetData.likes / baseline, 1),
-      reply: Math.min(tweetData.replies / baseline, 1),
-      repost: Math.min(tweetData.reposts / baseline, 1),
-      // Estimate reply-with-engagement as portion of replies that generate conversation
-      replyWithEngagement: Math.min((tweetData.replies * 0.1) / baseline, 1),
-      // Estimate conversation engagement
-      conversationEngagement: Math.min((tweetData.replies * 0.05) / baseline, 1),
-      // Estimate dwell time based on text length and engagement
-      dwell: Math.min((textFeatures.length / 280) * (engagementRate * 10), 1),
-      // Video view estimate
-      videoView: tweetData.hasVideo ? Math.min(tweetData.views * 0.3 / baseline, 1) : 0,
-      // Profile click estimate
-      profileClickEngagement: Math.min((tweetData.likes * 0.02) / baseline, 1)
+    const publicRateSource = hasObservedViews ? DISPLAY_MODES.observed : DISPLAY_MODES.estimated;
+    const signals = {
+      favorite: { probability: favorite, source: publicRateSource },
+      reply: { probability: reply, source: publicRateSource },
+      retweet: { probability: retweet, source: publicRateSource },
+      click: { probability: estimatedClick, source: 'estimated' },
+      photoExpand: {
+        probability: tweetData.hasMedia ? clampProbability(estimatedClick * 0.35) : 0,
+        source: 'estimated'
+      },
+      videoOpen: {
+        probability: tweetData.hasVideo ? clampProbability(estimatedClick * 0.6) : 0,
+        source: 'estimated'
+      },
+      videoQualityView: {
+        probability: tweetData.hasVideo ? clampProbability(estimatedClick * 0.35) : 0,
+        source: 'estimated'
+      },
+      openLink: {
+        probability: tweetData.hasLink ? clampProbability(estimatedClick * 0.3) : 0,
+        source: 'estimated'
+      },
+      share: { probability: clampProbability(retweet * 0.2), source: 'estimated' },
+      shareViaDm: { probability: clampProbability(retweet * 0.04), source: 'estimated' },
+      shareViaCopyLink: { probability: clampProbability(retweet * 0.08), source: 'estimated' },
+      quote: { probability: clampProbability(retweet * 0.1), source: 'estimated' },
+      followAuthor: { probability: clampProbability(favorite * 0.02), source: 'estimated' }
     };
 
-    // Calculate weighted score using official formula: Σ (weight × P(action))
-    let score = 0;
-    const breakdown = {};
-
-    // Positive contributions
-    breakdown.replyWithEngagement = {
-      probability: probabilities.replyWithEngagement,
-      weight: WEIGHTS.replyWithEngagement,
-      contribution: probabilities.replyWithEngagement * WEIGHTS.replyWithEngagement
-    };
-
-    breakdown.reply = {
-      probability: probabilities.reply,
-      weight: WEIGHTS.reply,
-      contribution: probabilities.reply * WEIGHTS.reply
-    };
-
-    breakdown.profileClickEngagement = {
-      probability: probabilities.profileClickEngagement,
-      weight: WEIGHTS.profileClickEngagement,
-      contribution: probabilities.profileClickEngagement * WEIGHTS.profileClickEngagement
-    };
-
-    breakdown.conversationEngagement = {
-      probability: probabilities.conversationEngagement,
-      weight: WEIGHTS.conversationEngagement,
-      contribution: probabilities.conversationEngagement * WEIGHTS.conversationEngagement
-    };
-
-    breakdown.dwell = {
-      probability: probabilities.dwell,
-      weight: WEIGHTS.dwell,
-      contribution: probabilities.dwell * WEIGHTS.dwell
-    };
-
-    breakdown.repost = {
-      probability: probabilities.repost,
-      weight: WEIGHTS.repost,
-      contribution: probabilities.repost * WEIGHTS.repost
-    };
-
-    breakdown.favorite = {
-      probability: probabilities.favorite,
-      weight: WEIGHTS.favorite,
-      contribution: probabilities.favorite * WEIGHTS.favorite
-    };
-
-    breakdown.videoView = {
-      probability: probabilities.videoView,
-      weight: WEIGHTS.videoView,
-      contribution: probabilities.videoView * WEIGHTS.videoView
-    };
-
-    // Sum all contributions
-    for (const action in breakdown) {
-      score += breakdown[action].contribution;
-    }
-
-    // Apply verified boost if applicable
-    let verifiedBoost = 1.0;
-    if (tweetData.isVerified) {
-      verifiedBoost = PREMIUM_BOOST.outNetwork; // Assume out-of-network by default
-    }
-
-    const finalScore = score * verifiedBoost;
+    const breakdown = Object.fromEntries(
+      Object.entries(signals).map(([action, signal]) => [action, {
+        ...signal,
+        weight: WEIGHTS[action],
+        contribution: signal.probability * WEIGHTS[action]
+      }])
+    );
+    const totalWithEstimates = Object.values(breakdown)
+      .reduce((total, signal) => total + signal.contribution, 0);
+    const observedTotal = hasObservedViews
+      ? Object.values(breakdown)
+        .filter(signal => signal.source === DISPLAY_MODES.observed)
+        .reduce((total, signal) => total + signal.contribution, 0)
+      : null;
 
     return {
-      total: Math.round(finalScore * 100) / 100,
-      rawScore: Math.round(score * 100) / 100,
+      observedTotal,
+      totalWithEstimates,
       breakdown: breakdown,
       engagement: {
         likes: tweetData.likes,
@@ -362,77 +368,144 @@
       textFeatures: textFeatures,
       hasMedia: tweetData.hasMedia,
       hasVideo: tweetData.hasVideo,
-      isVerified: tweetData.isVerified,
-      verifiedBoost: verifiedBoost
+      hasObservedViews,
+      weightsReleaseDate: WEIGHTS_RELEASE_DATE
     };
   }
 
   // Get score color class
   function getScoreClass(score) {
-    if (score >= 5) return 'score-very-high';
-    if (score >= 2) return 'score-high';
-    if (score >= 0.5) return 'score-medium';
+    if (score >= 0.25) return 'score-very-high';
+    if (score >= 0.1) return 'score-high';
+    if (score >= 0.025) return 'score-medium';
     return 'score-low';
+  }
+
+  function getScoreForMode(scoreData, mode) {
+    return mode === DISPLAY_MODES.estimated
+      ? scoreData.totalWithEstimates
+      : scoreData.observedTotal;
+  }
+
+  function updateBadgeForMode(badge, mode) {
+    const rawScore = mode === DISPLAY_MODES.estimated
+      ? badge.dataset.xScoreEstimated
+      : badge.dataset.xScoreObserved;
+    const score = rawScore === '' ? null : Number(rawScore);
+    badge.className = `x-score-badge ${score === null ? 'score-unavailable' : getScoreClass(score)}`;
+    badge.querySelector('.x-score-badge-value').textContent = score === null ? '—' : score.toFixed(3);
+    const labelKey = mode === DISPLAY_MODES.estimated ? 'estimatedScore' : 'observedScore';
+    const accessibleScore = score === null ? chrome.i18n.getMessage('scoreUnavailable') : score.toFixed(3);
+    badge.setAttribute('aria-label', `${chrome.i18n.getMessage(labelKey)}: ${accessibleScore}`);
+  }
+
+  function updateAllBadgesForMode(mode) {
+    document.querySelectorAll('.x-score-badge').forEach(badge => updateBadgeForMode(badge, mode));
   }
 
   // Create score badge
   function createScoreBadge(scoreData) {
-    const badge = document.createElement('div');
-    badge.className = `x-score-badge ${getScoreClass(scoreData.total)}`;
+    const mode = getDisplayMode();
+    const badge = document.createElement('button');
+    badge.type = 'button';
+    badge.className = 'x-score-badge';
+    badge.setAttribute('aria-haspopup', 'dialog');
+    badge.setAttribute('aria-expanded', 'false');
+    badge.dataset.xScoreObserved = scoreData.observedTotal === null ? '' : String(scoreData.observedTotal);
+    badge.dataset.xScoreEstimated = String(scoreData.totalWithEstimates);
     badge.innerHTML = `
-      <span class="x-score-badge-icon">X</span>
-      <span class="x-score-badge-value">${scoreData.total.toFixed(2)}</span>
+      <span class="x-score-badge-icon" aria-hidden="true">X</span>
+      <span class="x-score-badge-value"></span>
     `;
+    updateBadgeForMode(badge, mode);
 
     badge.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      showScorePopup(badge, scoreData, e);
+      showScorePopup(badge, scoreData);
     });
 
     return badge;
   }
 
   // Show detailed popup
-  function showScorePopup(badge, scoreData, event) {
+  function showScorePopup(badge, scoreData) {
     // Remove existing popup
     const existingPopup = document.querySelector('.x-score-popup');
     if (existingPopup) {
-      existingPopup.remove();
+      if (existingPopup.matches(':popover-open')) {
+        existingPopup.hidePopover();
+      } else {
+        existingPopup.remove();
+      }
     }
 
     const popup = document.createElement('div');
     popup.className = 'x-score-popup';
+    popup.popover = 'auto';
+    popup.setAttribute('role', 'dialog');
+    popup.setAttribute('aria-labelledby', 'x-score-popup-title');
+    const mode = getDisplayMode();
+    const displayedScore = getScoreForMode(scoreData, mode);
+    const includesEstimates = mode === DISPLAY_MODES.estimated;
 
     const engRate = scoreData.engagement.rate > 0
       ? (scoreData.engagement.rate * 100).toFixed(3) + '%'
       : 'N/A';
 
-    // Sort breakdown by contribution
+    const scoreLabel = displayedScore === null
+      ? chrome.i18n.getMessage('scoreUnavailable')
+      : displayedScore >= 0.25
+        ? chrome.i18n.getMessage('scoreVeryHigh')
+        : displayedScore >= 0.1
+          ? chrome.i18n.getMessage('scoreHigh')
+          : displayedScore >= 0.025
+            ? chrome.i18n.getMessage('scoreMedium')
+            : chrome.i18n.getMessage('scoreLow');
+
     const sortedBreakdown = Object.entries(scoreData.breakdown)
+      .filter(([_, data]) => includesEstimates || data.source === DISPLAY_MODES.observed)
       .filter(([_, data]) => data.contribution > 0)
       .sort((a, b) => b[1].contribution - a[1].contribution);
+    const maxContribution = Math.max(...sortedBreakdown.map(([_, data]) => data.contribution), 0.000001);
 
     const actionLabels = {
-      replyWithEngagement: chrome.i18n.getMessage('replyWithEngagement'),
-      reply: chrome.i18n.getMessage('reply'),
-      profileClickEngagement: chrome.i18n.getMessage('profileClickEngagement'),
-      conversationEngagement: chrome.i18n.getMessage('conversationEngagement'),
-      dwell: chrome.i18n.getMessage('dwellTime'),
-      repost: chrome.i18n.getMessage('repost'),
       favorite: chrome.i18n.getMessage('favorite'),
-      videoView: chrome.i18n.getMessage('videoView')
+      reply: chrome.i18n.getMessage('reply'),
+      retweet: chrome.i18n.getMessage('repost'),
+      click: chrome.i18n.getMessage('postClick'),
+      photoExpand: chrome.i18n.getMessage('photoExpand'),
+      videoOpen: chrome.i18n.getMessage('videoOpen'),
+      videoQualityView: chrome.i18n.getMessage('videoQualityView'),
+      openLink: chrome.i18n.getMessage('openLink'),
+      share: chrome.i18n.getMessage('share'),
+      shareViaDm: chrome.i18n.getMessage('shareViaDm'),
+      shareViaCopyLink: chrome.i18n.getMessage('shareViaCopyLink'),
+      quote: chrome.i18n.getMessage('quote'),
+      followAuthor: chrome.i18n.getMessage('followAuthor')
     };
 
-    const breakdownHtml = sortedBreakdown.map(([action, data]) => `
+    const breakdownHtml = sortedBreakdown.length > 0 ? sortedBreakdown.map(([action, data]) => `
       <div class="x-score-breakdown-item">
-        <span class="x-score-breakdown-label">${actionLabels[action] || action}</span>
-        <div class="x-score-breakdown-bar-container">
-          <div class="x-score-breakdown-bar" style="width: ${Math.min(100, data.contribution * 20)}%"></div>
+        <div class="x-score-breakdown-heading">
+          <span class="x-score-breakdown-label">${actionLabels[action] || action}</span>
+          <span class="x-score-signal-source ${data.source}">${chrome.i18n.getMessage(data.source)}</span>
         </div>
-        <span class="x-score-breakdown-value">+${data.contribution.toFixed(3)}</span>
+        <div class="x-score-breakdown-meta">
+          <span>P ${(data.probability * 100).toFixed(3)}%</span>
+          <span>×${data.weight}</span>
+          <strong>+${data.contribution.toFixed(4)}</strong>
+        </div>
+        <div class="x-score-breakdown-bar-container">
+          <div class="x-score-breakdown-bar" style="width: ${Math.max(2, data.contribution / maxContribution * 100)}%"></div>
+        </div>
       </div>
-    `).join('');
+    `).join('') : `
+      <div class="x-score-empty-state">
+        <strong>${chrome.i18n.getMessage('noContributions')}</strong>
+        <span>${chrome.i18n.getMessage('noContributionsAction')}</span>
+      </div>
+    `;
 
     const mediaType = scoreData.hasVideo
       ? chrome.i18n.getMessage('mediaVideo')
@@ -442,18 +515,39 @@
 
     popup.innerHTML = `
       <div class="x-score-popup-header">
-        <span class="x-score-popup-title">${chrome.i18n.getMessage('algorithmScore')}</span>
-        <span class="x-score-popup-score ${getScoreClass(scoreData.total)}">${scoreData.total.toFixed(2)}</span>
+        <div>
+          <div class="x-score-popup-eyebrow">${chrome.i18n.getMessage('weightsUpdated', [scoreData.weightsReleaseDate])}</div>
+          <h2 class="x-score-popup-title" id="x-score-popup-title">${chrome.i18n.getMessage(includesEstimates ? 'estimatedScore' : 'observedScore')}</h2>
+        </div>
+        <button type="button" class="x-score-popup-close" aria-label="${chrome.i18n.getMessage('close')}">
+          <span aria-hidden="true">×</span>
+        </button>
       </div>
 
-      ${scoreData.isVerified ? `
-      <div class="x-score-verified-badge">
-        ${chrome.i18n.getMessage('premiumVerified', [scoreData.verifiedBoost.toString()])}
+      <div class="x-score-mode-switch" role="group" aria-label="${chrome.i18n.getMessage('displayMode')}">
+        <button type="button" data-x-score-mode="observed" aria-pressed="${String(!includesEstimates)}">
+          ${chrome.i18n.getMessage('observedOnly')}
+        </button>
+        <button type="button" data-x-score-mode="estimated" aria-pressed="${String(includesEstimates)}">
+          ${chrome.i18n.getMessage('includeEstimates')}
+        </button>
       </div>
-      ` : ''}
+
+      <div class="x-score-summary">
+        <div>
+          <div class="x-score-popup-score ${displayedScore === null ? 'score-unavailable' : getScoreClass(displayedScore)}">${displayedScore === null ? '—' : displayedScore.toFixed(3)}</div>
+          <div class="x-score-score-label">${scoreLabel}</div>
+        </div>
+        <p class="x-score-summary-note">${chrome.i18n.getMessage(includesEstimates ? 'scoreCaveat' : 'observedScoreCaveat')}</p>
+      </div>
+
+      <div class="x-score-data-quality ${scoreData.hasObservedViews ? 'has-views' : 'no-views'}">
+        <span class="x-score-data-quality-dot" aria-hidden="true"></span>
+        <span>${chrome.i18n.getMessage(scoreData.hasObservedViews ? 'usingObservedViews' : includesEstimates ? 'usingFallbackViews' : 'observedViewsRequired')}</span>
+      </div>
 
       <div class="x-score-popup-section">
-        <div class="x-score-popup-section-title">${chrome.i18n.getMessage('engagementMetrics')}</div>
+        <h3 class="x-score-popup-section-title">${chrome.i18n.getMessage('engagementMetrics')}</h3>
         <div class="x-score-popup-grid">
           <div class="x-score-popup-item">
             <span class="x-score-popup-label">${chrome.i18n.getMessage('likes')}</span>
@@ -483,17 +577,21 @@
       </div>
 
       <div class="x-score-popup-section">
-        <div class="x-score-popup-section-title">${chrome.i18n.getMessage('scoreBreakdown')}</div>
+        <div class="x-score-section-heading">
+          <h3 class="x-score-popup-section-title">${chrome.i18n.getMessage('scoreBreakdown')}</h3>
+          <span class="x-score-section-hint">${chrome.i18n.getMessage('largestFirst')}</span>
+        </div>
         <div class="x-score-breakdown-list">
           ${breakdownHtml}
         </div>
         <div class="x-score-formula">
-          Score = Σ (weight × P(action))
+          <span>Score = Σ (weight × P(action))</span>
+          <span>${chrome.i18n.getMessage(includesEstimates ? 'estimatedSignalsNote' : 'observedSignalsNote')}</span>
         </div>
       </div>
 
       <div class="x-score-popup-section">
-        <div class="x-score-popup-section-title">${chrome.i18n.getMessage('content')}</div>
+        <h3 class="x-score-popup-section-title">${chrome.i18n.getMessage('content')}</h3>
         <div class="x-score-popup-grid">
           <div class="x-score-popup-item">
             <span class="x-score-popup-label">${chrome.i18n.getMessage('characterCount')}</span>
@@ -514,79 +612,66 @@
         </div>
       </div>
 
+      <div class="x-score-popup-section">
+        <h3 class="x-score-popup-section-title">${chrome.i18n.getMessage('negativeSignals')}</h3>
+        <div class="x-score-weight-chips">
+          <span>${chrome.i18n.getMessage('notInterested')} <strong>−43.2</strong></span>
+          <span>${chrome.i18n.getMessage('blockAuthor')} <strong>−31.2</strong></span>
+          <span>${chrome.i18n.getMessage('muteAuthor')} <strong>−58.8</strong></span>
+          <span>${chrome.i18n.getMessage('report')} <strong>−234</strong></span>
+          <span>${chrome.i18n.getMessage('notDwelled')} <strong>−0.02</strong></span>
+        </div>
+        <p class="x-score-section-note">${chrome.i18n.getMessage('negativeSignalsNote')}</p>
+      </div>
+
       <div class="x-score-popup-footer">
-        ${chrome.i18n.getMessage('footer')}
+        <a href="https://github.com/xai-org/x-algorithm/blob/main/home-mixer/params/param.rs" target="_blank" rel="noopener noreferrer">
+          ${chrome.i18n.getMessage('footer')}
+        </a>
       </div>
     `;
 
-    // Position popup
-    const rect = badge.getBoundingClientRect();
-    const isUpperHalf = rect.top < window.innerHeight / 2;
-
-    popup.style.position = 'fixed';
-    popup.style.zIndex = '10000';
-
-    if (isUpperHalf && event) {
-      // If in upper half, position relative to mouse cursor with offset
-      popup.style.left = `${event.clientX + 20}px`;
-      popup.style.top = `${event.clientY}px`;
-    } else {
-      // Default position below the badge
-      popup.style.top = `${rect.bottom + 8}px`;
-      popup.style.left = `${rect.left}px`;
-    }
+    popup.querySelector('.x-score-popup-close').addEventListener('click', () => popup.hidePopover());
+    popup.querySelectorAll('[data-x-score-mode]').forEach(modeButton => {
+      modeButton.addEventListener('click', () => {
+        const nextMode = modeButton.dataset.xScoreMode;
+        if (nextMode === mode) return;
+        setDisplayMode(nextMode);
+        updateAllBadgesForMode(nextMode);
+        showScorePopup(badge, scoreData);
+      });
+    });
+    popup.addEventListener('toggle', (toggleEvent) => {
+      const isOpen = toggleEvent.newState === 'open';
+      badge.setAttribute('aria-expanded', String(isOpen));
+      if (!isOpen) {
+        window.removeEventListener('scroll', closeOnScroll);
+        popup.remove();
+      }
+    });
 
     document.body.appendChild(popup);
+    popup.showPopover();
 
-    // Adjust position if off-screen
-    let popupRect = popup.getBoundingClientRect();
+    // Position popup next to the trigger while keeping it inside the viewport.
+    const rect = badge.getBoundingClientRect();
+    const popupRect = popup.getBoundingClientRect();
+    const viewportPadding = 12;
+    const fitsBelow = rect.bottom + 8 + popupRect.height <= window.innerHeight - viewportPadding;
+    const top = fitsBelow
+      ? rect.bottom + 8
+      : Math.max(viewportPadding, rect.top - popupRect.height - 8);
+    const left = Math.min(
+      Math.max(viewportPadding, rect.left),
+      window.innerWidth - popupRect.width - viewportPadding
+    );
+    popup.style.top = `${top}px`;
+    popup.style.left = `${left}px`;
 
-    // Ensure top is within viewport
-    if (popupRect.top < 0) {
-      popup.style.top = '8px';
-    }
-
-    // Ensure right is within viewport
-    if (popupRect.right > window.innerWidth) {
-      popup.style.left = `${window.innerWidth - popupRect.width - 16}px`;
-    }
-
-    // Ensure bottom is within viewport
-    popupRect = popup.getBoundingClientRect(); // Re-measure after top/left adjustments
-    if (popupRect.bottom > window.innerHeight) {
-      if (isUpperHalf) {
-        // If it's still too long, just keep it at the top and let it be cut at bottom or handle scroll
-        popup.style.top = `${window.innerHeight - popupRect.height - 8}px`;
-        // Re-check top again
-        if (parseFloat(popup.style.top) < 0) popup.style.top = '8px';
-      } else {
-        // Position above the badge
-        popup.style.top = `${rect.top - popupRect.height - 8}px`;
-        // Re-check top again
-        if (parseFloat(popup.style.top) < 0) popup.style.top = '8px';
-      }
-    }
-
-    // Close on click outside
-    const closePopup = (e) => {
-      if (!popup.contains(e.target) && e.target !== badge) {
-        popup.remove();
-        document.removeEventListener('click', closePopup);
-        window.removeEventListener('scroll', closeOnScroll);
-      }
-    };
-
-    // Close on scroll
     const closeOnScroll = () => {
-      popup.remove();
-      document.removeEventListener('click', closePopup);
-      window.removeEventListener('scroll', closeOnScroll);
+      if (popup.matches(':popover-open')) popup.hidePopover();
     };
-
-    setTimeout(() => {
-      document.addEventListener('click', closePopup);
-      window.addEventListener('scroll', closeOnScroll, { passive: true });
-    }, 0);
+    window.addEventListener('scroll', closeOnScroll, { passive: true, once: true });
   }
 
   // Format large numbers

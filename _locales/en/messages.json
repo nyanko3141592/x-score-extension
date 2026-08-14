@@ -11,16 +11,6 @@
     "message": "Algorithm Score",
     "description": "Title of the score popup"
   },
-  "premiumVerified": {
-    "message": "Premium Verified (x$BOOST$ boost)",
-    "description": "Badge shown for verified users",
-    "placeholders": {
-      "boost": {
-        "content": "$1",
-        "example": "2"
-      }
-    }
-  },
   "engagementMetrics": {
     "message": "Engagement Metrics",
     "description": "Section title for engagement metrics"
@@ -53,36 +43,16 @@
     "message": "Score Breakdown (Official Weights)",
     "description": "Section title for score breakdown"
   },
-  "replyWithEngagement": {
-    "message": "Reply→Conversation (x75)",
-    "description": "Score breakdown item"
-  },
   "reply": {
-    "message": "Reply (x13.5)",
-    "description": "Score breakdown item"
-  },
-  "profileClickEngagement": {
-    "message": "Profile Click (x12)",
-    "description": "Score breakdown item"
-  },
-  "conversationEngagement": {
-    "message": "Conversation (x11)",
-    "description": "Score breakdown item"
-  },
-  "dwellTime": {
-    "message": "Dwell Time (x10)",
+    "message": "Reply",
     "description": "Score breakdown item"
   },
   "repost": {
-    "message": "Repost (x1)",
+    "message": "Repost",
     "description": "Score breakdown item"
   },
   "favorite": {
-    "message": "Like (x0.5)",
-    "description": "Score breakdown item"
-  },
-  "videoView": {
-    "message": "Video View (x0.005)",
+    "message": "Like",
     "description": "Score breakdown item"
   },
   "content": {
@@ -118,7 +88,52 @@
     "description": "No media"
   },
   "footer": {
-    "message": "Based on X Algorithm (xai-org/x-algorithm)",
+    "message": "View the official weights on GitHub ↗",
     "description": "Footer text"
-  }
+  },
+  "score": { "message": "Score" },
+  "estimatedScore": { "message": "Estimated ranking score" },
+  "observedScore": { "message": "Observed-signal score" },
+  "displayMode": { "message": "Score display mode" },
+  "observedOnly": { "message": "Observed only" },
+  "includeEstimates": { "message": "Include estimates" },
+  "weightsUpdated": {
+    "message": "Official weights · $DATE$",
+    "placeholders": { "date": { "content": "$1", "example": "2026-08-13" } }
+  },
+  "close": { "message": "Close score details" },
+  "scoreCaveat": { "message": "An estimate using public engagement. X calculates a different score for each viewer with private model predictions." },
+  "observedScoreCaveat": { "message": "Uses only visible likes, replies, and reposts. It does not attempt to fill in private signals." },
+  "usingObservedViews": { "message": "Using the visible view count as the probability baseline" },
+  "usingFallbackViews": { "message": "View count unavailable; using a 1,000-view baseline" },
+  "observedViewsRequired": { "message": "View count unavailable; observed-only score is not calculated" },
+  "largestFirst": { "message": "Largest contribution first" },
+  "estimatedSignalsNote": { "message": "Likes, replies, and reposts are observed rates. Other probabilities are clearly marked estimates." },
+  "observedSignalsNote": { "message": "Only visible likes, replies, and reposts are included. Estimated actions are excluded." },
+  "observed": { "message": "Observed" },
+  "estimated": { "message": "Estimated" },
+  "scoreVeryHigh": { "message": "Very high" },
+  "scoreHigh": { "message": "High" },
+  "scoreMedium": { "message": "Medium" },
+  "scoreLow": { "message": "Low" },
+  "scoreUnavailable": { "message": "Unavailable" },
+  "postClick": { "message": "Post click" },
+  "photoExpand": { "message": "Photo expand" },
+  "videoOpen": { "message": "Video open" },
+  "videoQualityView": { "message": "Quality video view" },
+  "openLink": { "message": "Open link" },
+  "share": { "message": "Share" },
+  "shareViaDm": { "message": "Share via DM" },
+  "shareViaCopyLink": { "message": "Copy link" },
+  "quote": { "message": "Quote" },
+  "followAuthor": { "message": "Follow author" },
+  "negativeSignals": { "message": "Published negative weights" },
+  "notInterested": { "message": "Not interested" },
+  "blockAuthor": { "message": "Block author" },
+  "muteAuthor": { "message": "Mute author" },
+  "report": { "message": "Report" },
+  "notDwelled": { "message": "Not dwelled" },
+  "noContributions": { "message": "No measurable contribution yet" },
+  "noContributionsAction": { "message": "Open a post with a visible view count or public engagement." },
+  "negativeSignalsNote": { "message": "These are official weights, but are not included in this estimate because viewer-specific negative predictions are unavailable." }
 }
